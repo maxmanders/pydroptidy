@@ -1,8 +1,0 @@
--e .
-black
-flake8
-isort
-pytest
-pytest-cov
-pytest-env
-pytest-mock
