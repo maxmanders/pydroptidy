@@ -1,0 +1,56 @@
+[project]
+name = "pydroptidy"
+version = "0.0.1"
+description = "Tidy a Dropbox Camera Uploads folder"
+readme = "README.md"
+authors = [{ name = "Max Manders", email = "max@maxmanders.co.uk" }]
+requires-python = ">=3.15"
+dependencies = [
+    "click",
+    "dropbox",
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.15",
+]
+
+[project.scripts]
+pydroptidy = "pydroptidy.cli:run"
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-cov",
+    "pytest-mock",
+    "ruff>=0.17.7",
+]
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 120
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "RUF"]
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["src"]
+
+[tool.coverage.run]
+data_file = "_build/coverage/.coverage"
+omit = ["*/tests/*"]
+
+[tool.coverage.report]
+include = ["src/*"]
+
+[tool.coverage.html]
+directory = "_build/coverage/html"
+
+[tool.coverage.xml]
+output = "_build/coverage/coverage.xml"
