@@ -1,7 +1,8 @@
+import json
 import logging
 import os
-import sys
 
+import boto3
 import dropbox
 
 from pydroptidy import settings, tidy
@@ -9,19 +10,30 @@ from pydroptidy import settings, tidy
 LOG = logging.getLogger(__name__)
 
 
+def get_dropbox_credentials():
+    """
+    Read the Dropbox app_key, app_secret and refresh_token from the Secrets Manager secret named by DROPBOX_SECRET_ID
+    """
+    secret_id = os.getenv("DROPBOX_SECRET_ID", None)
+    if secret_id is None:
+        raise RuntimeError("Set DROPBOX_SECRET_ID to the Secrets Manager secret holding the Dropbox credentials")
+
+    secret = boto3.client("secretsmanager").get_secret_value(SecretId=secret_id)
+    return json.loads(secret["SecretString"])
+
+
 def lambda_handler(event, context):
-    APP_KEY = os.getenv("DROPBOX_APP_KEY", None)
-    APP_SECRET = os.getenv("DROPBOX_APP_SECRET", None)
-    REFRESH_TOKEN = os.getenv("DROPBOX_REFRESH_TOKEN", None)
-    if APP_KEY is None or APP_SECRET is None or REFRESH_TOKEN is None:
-        sys.exit("Set the Dropbox APP_KEY, APP_SECRET, REFRESH_TOKEN in the environment with DROPBOX_<VAR>")
+    credentials = get_dropbox_credentials()
 
     DRY_RUN = os.getenv("DRY_RUN", "False").lower() in ("true", "1", "t")
     dropbox_client = dropbox.Dropbox(
-        app_key=APP_KEY,
-        app_secret=APP_SECRET,
-        oauth2_refresh_token=REFRESH_TOKEN,
+        app_key=credentials["app_key"],
+        app_secret=credentials["app_secret"],
+        oauth2_refresh_token=credentials["refresh_token"],
     )
     uploads = dropbox_client.files_list_folder(path=settings.UPLOADS_FOLDER)
 
-    tidy.tidy(dropbox_client, uploads, DRY_RUN)
+    failures = tidy.tidy(dropbox_client, uploads, DRY_RUN)
+    if failures:
+        # Fail the invocation so the Lambda Errors metric and its alarm pick it up
+        raise RuntimeError(f"Unable to move {failures} file(s), see the warnings above")

@@ -9,16 +9,24 @@ LOG = logging.getLogger(__name__)
 
 
 def tidy(dropbox_client, list_folder_result, dry_run):
+    """
+    Tidy every page of list_folder_result, returning how many moves failed
+    """
+    failures = 0
 
     while True:
-        process(dropbox_client, list_folder_result, dry_run)
+        failures += process(dropbox_client, list_folder_result, dry_run)
         if list_folder_result.has_more:
             list_folder_result = dropbox_client.files_list_folder_continue(list_folder_result.cursor)
         else:
             break
 
+    return failures
+
 
 def process(dropbox_client, list_folder_result, dry_run):
+    failures = 0
+
     for entry in list_folder_result.entries:
         LOG.info(f"Considering '{entry.path_display}'")
 
@@ -43,3 +51,6 @@ def process(dropbox_client, list_folder_result, dry_run):
                 dropbox_client.files_move_v2(entry.path_display, new_path)
             except dropbox.exceptions.ApiError:
                 LOG.warning(f"Unable to move '{entry.path_display}' to '{new_path}', skipping")
+                failures += 1
+
+    return failures

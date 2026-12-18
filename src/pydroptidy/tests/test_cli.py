@@ -11,7 +11,7 @@ def dropbox_client(mocker):
 
 @pytest.fixture
 def run_tidy(mocker):
-    return mocker.patch.object(cli.tidy, "tidy")
+    return mocker.patch.object(cli.tidy, "tidy", return_value=0)
 
 
 def test_exits_without_dropbox_credentials(no_dropbox_env, run_tidy):
@@ -45,3 +45,12 @@ def test_dry_run_from_flag_or_environment(dropbox_env, dropbox_client, run_tidy,
 
     assert result.exit_code == 0
     assert run_tidy.call_args.args[2] is expected
+
+
+def test_exits_when_moves_fail(dropbox_env, dropbox_client, run_tidy):
+    run_tidy.return_value = 2
+
+    result = CliRunner().invoke(cli.run, [])
+
+    assert result.exit_code == 1
+    assert "Unable to move 2 file(s)" in result.output
