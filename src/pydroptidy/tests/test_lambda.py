@@ -1,6 +1,27 @@
+import json
+
 import pytest
 
 from pydroptidy.lambdas import tidy as tidy_lambda
+
+SECRET_ID = "arn:aws:secretsmanager:eu-west-1:123456789012:secret:pydroptidy/dropbox-AbCdEf"
+
+
+@pytest.fixture
+def secret_env(monkeypatch):
+    monkeypatch.setenv("DROPBOX_SECRET_ID", SECRET_ID)
+    monkeypatch.delenv("DRY_RUN", raising=False)
+
+
+@pytest.fixture
+def secretsmanager(mocker):
+    client = mocker.patch.object(tidy_lambda.boto3, "client").return_value
+    client.get_secret_value.return_value = {
+        "SecretString": json.dumps(
+            {"app_key": "app-key", "app_secret": "app-secret", "refresh_token": "refresh-token"},
+        ),
+    }
+    return client
 
 
 @pytest.fixture
@@ -10,19 +31,24 @@ def dropbox_client(mocker):
 
 @pytest.fixture
 def run_tidy(mocker):
-    return mocker.patch.object(tidy_lambda.tidy, "tidy")
+    return mocker.patch.object(tidy_lambda.tidy, "tidy", return_value=0)
 
 
-def test_exits_without_dropbox_credentials(no_dropbox_env, run_tidy):
-    with pytest.raises(SystemExit):
+def test_raises_without_secret_id(monkeypatch, secretsmanager, run_tidy):
+    monkeypatch.delenv("DROPBOX_SECRET_ID", raising=False)
+
+    with pytest.raises(RuntimeError, match="DROPBOX_SECRET_ID"):
         tidy_lambda.lambda_handler({}, None)
 
+    secretsmanager.get_secret_value.assert_not_called()
     run_tidy.assert_not_called()
 
 
-def test_tidies_uploads_folder(dropbox_env, dropbox_client, run_tidy):
+def test_tidies_uploads_folder(secret_env, secretsmanager, dropbox_client, run_tidy):
     tidy_lambda.lambda_handler({}, None)
 
+    tidy_lambda.boto3.client.assert_called_once_with("secretsmanager")
+    secretsmanager.get_secret_value.assert_called_once_with(SecretId=SECRET_ID)
     tidy_lambda.dropbox.Dropbox.assert_called_once_with(
         app_key="app-key",
         app_secret="app-secret",
@@ -32,11 +58,18 @@ def test_tidies_uploads_folder(dropbox_env, dropbox_client, run_tidy):
     run_tidy.assert_called_once_with(dropbox_client, dropbox_client.files_list_folder.return_value, False)
 
 
+def test_raises_when_moves_fail(secret_env, secretsmanager, dropbox_client, run_tidy):
+    run_tidy.return_value = 2
+
+    with pytest.raises(RuntimeError, match="Unable to move 2 file"):
+        tidy_lambda.lambda_handler({}, None)
+
+
 @pytest.mark.parametrize(
     ("value", "expected"),
     [("true", True), ("1", True), ("t", True), ("True", True), ("false", False), ("0", False), ("no", False)],
 )
-def test_dry_run_from_environment(monkeypatch, dropbox_env, dropbox_client, run_tidy, value, expected):
+def test_dry_run_from_environment(monkeypatch, secret_env, secretsmanager, dropbox_client, run_tidy, value, expected):
     monkeypatch.setenv("DRY_RUN", value)
 
     tidy_lambda.lambda_handler({}, None)
