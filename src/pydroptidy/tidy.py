@@ -25,6 +25,40 @@ def target_folder(name):
     return None
 
 
+def time_taken(dropbox_client, entry):
+    """
+    Return when a photo or video was taken, or None if Dropbox doesn't know
+    """
+    # files_list_folder doesn't return media info, so it needs a metadata request of its own
+    try:
+        media_info = dropbox_client.files_get_metadata(entry.path_lower, include_media_info=True).media_info
+    except dropbox.exceptions.ApiError:
+        LOG.warning(f"Unable to read media info for '{entry.path_display}'")
+        return None
+
+    if media_info is None or not media_info.is_metadata():
+        return None
+    return media_info.get_metadata().time_taken
+
+
+def file_folder(dropbox_client, entry):
+    """
+    Return the YYYY-MM folder for a file: from the date in its name, otherwise when it was taken, otherwise when it was
+    last modified on the device that uploaded it. Dropbox's times are UTC.
+    """
+    folder = target_folder(entry.name)
+    if folder is not None:
+        return folder
+
+    taken = time_taken(dropbox_client, entry)
+    if taken is not None:
+        LOG.info(f"No date in the name of '{entry.path_display}', using when it was taken")
+        return taken.strftime("%Y-%m")
+
+    LOG.info(f"No date in the name of '{entry.path_display}' or time taken, using when it was last modified")
+    return entry.client_modified.strftime("%Y-%m")
+
+
 def tidy(dropbox_client, list_folder_result, dry_run):
     """
     Tidy every page of list_folder_result, returning how many moves failed
@@ -51,12 +85,7 @@ def process(dropbox_client, list_folder_result, dry_run):
             LOG.info(f"Skipping folder '{entry.path_display}'")
             continue
 
-        folder = target_folder(entry.name)
-
-        if folder is None:
-            LOG.info(f"Cannot extract target folder name from '{entry.path_display}'")
-            continue
-
+        folder = file_folder(dropbox_client, entry)
         new_path = f"{settings.UPLOADS_FOLDER}/{folder}/{entry.name}"
 
         LOG.info(f"Moving '{entry.path_display}' to '{new_path}'")

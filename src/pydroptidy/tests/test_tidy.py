@@ -1,10 +1,12 @@
 import logging
+from datetime import datetime
 
 import dropbox
 import pytest
+from dropbox.files import FileMetadata, MediaInfo
 
 from pydroptidy import tidy
-from pydroptidy.tests.conftest import file_entry, folder_entry, list_result
+from pydroptidy.tests.conftest import file_entry, folder_entry, list_result, photo_metadata
 
 
 def test_moves_file_into_month_folder(mocker):
@@ -27,12 +29,60 @@ def test_skips_folders(mocker):
     client.files_move_v2.assert_not_called()
 
 
-def test_skips_files_without_a_date(mocker):
+def test_moves_undated_file_by_when_it_was_taken(mocker):
+    client = mocker.Mock()
+    client.files_get_metadata.return_value = photo_metadata(time_taken=datetime(2023, 8, 9, 18, 30, 0))
+
+    tidy.process(client, list_result([file_entry("IMG_0001.JPG")]), dry_run=False)
+
+    client.files_get_metadata.assert_called_once_with("/camera uploads/img_0001.jpg", include_media_info=True)
+    client.files_move_v2.assert_called_once_with(
+        "/Camera Uploads/IMG_0001.JPG",
+        "/Camera Uploads/2023-08/IMG_0001.JPG",
+    )
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        photo_metadata(time_taken=None),
+        FileMetadata(name="photo.jpg", media_info=MediaInfo.pending),
+        FileMetadata(name="photo.jpg"),
+    ],
+    ids=["no time taken", "media info pending", "no media info"],
+)
+def test_moves_undated_file_by_when_it_was_modified(mocker, metadata):
+    client = mocker.Mock()
+    client.files_get_metadata.return_value = metadata
+
+    tidy.process(client, list_result([file_entry("IMG_0001.JPG", datetime(2022, 3, 4))]), dry_run=False)
+
+    client.files_move_v2.assert_called_once_with(
+        "/Camera Uploads/IMG_0001.JPG",
+        "/Camera Uploads/2022-03/IMG_0001.JPG",
+    )
+
+
+def test_falls_back_to_when_modified_if_media_info_fails(mocker, caplog):
+    client = mocker.Mock()
+    client.files_get_metadata.side_effect = dropbox.exceptions.ApiError("request-id", "error", None, None)
+
+    with caplog.at_level(logging.WARNING, logger="pydroptidy.tidy"):
+        tidy.process(client, list_result([file_entry("IMG_0001.JPG", datetime(2022, 3, 4))]), dry_run=False)
+
+    assert "Unable to read media info for '/Camera Uploads/IMG_0001.JPG'" in caplog.text
+    client.files_move_v2.assert_called_once_with(
+        "/Camera Uploads/IMG_0001.JPG",
+        "/Camera Uploads/2022-03/IMG_0001.JPG",
+    )
+
+
+def test_dated_files_dont_need_media_info(mocker):
     client = mocker.Mock()
 
-    tidy.process(client, list_result([file_entry("IMG_0001.jpg")]), dry_run=False)
+    tidy.process(client, list_result([file_entry("2024-05-17 10.32.01.jpg")]), dry_run=False)
 
-    client.files_move_v2.assert_not_called()
+    client.files_get_metadata.assert_not_called()
 
 
 def test_dry_run_does_not_move(mocker):

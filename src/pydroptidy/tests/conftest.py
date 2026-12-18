@@ -1,5 +1,7 @@
+from datetime import datetime
+
 import pytest
-from dropbox.files import FileMetadata, FolderMetadata, ListFolderResult
+from dropbox.files import FileMetadata, FolderMetadata, ListFolderResult, MediaInfo, PhotoMetadata
 
 DROPBOX_ENV = {
     "DROPBOX_APP_KEY": "app-key",
@@ -8,8 +10,16 @@ DROPBOX_ENV = {
 }
 
 
-def file_entry(name):
-    return FileMetadata(name=name, path_display=f"/Camera Uploads/{name}")
+def file_entry(name, client_modified=datetime(2024, 1, 1, 12, 0, 0)):
+    path = f"/Camera Uploads/{name}"
+    return FileMetadata(name=name, path_display=path, path_lower=path.lower(), client_modified=client_modified)
+
+
+def photo_metadata(time_taken=None):
+    """
+    files_get_metadata's result for a photo, with media info
+    """
+    return FileMetadata(name="photo.jpg", media_info=MediaInfo.metadata(PhotoMetadata(time_taken=time_taken)))
 
 
 def folder_entry(name):
