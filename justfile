@@ -1,5 +1,10 @@
 project_name := "pydroptidy"
 
+# Always resolve from PyPI, even when the shell points uv at another index,
+# so uv.lock never records a private registry
+export UV_DEFAULT_INDEX := "https://pypi.org/simple"
+export UV_INDEX_URL := "https://pypi.org/simple"
+
 src_path := justfile_directory() / "src"
 build_path := justfile_directory() / "_build"
 coverage_path := build_path / "coverage"
@@ -25,6 +30,14 @@ build-dirs:
 
 setup: clean
     uv sync --locked
+
+# Add a dependency, e.g. just add requests or just add --dev pytest-xdist
+add *args:
+    uv add {{ args }}
+
+# Update uv.lock, e.g. just lock --upgrade
+lock *args:
+    uv lock {{ args }}
 
 format:
     uv run ruff check --fix {{ src_path }}
