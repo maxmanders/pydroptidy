@@ -5,7 +5,7 @@ import sys
 import click
 import dropbox
 
-from pydroptidy import settings, tidy
+from pydroptidy import log_config, settings, tidy
 
 LOG = logging.getLogger(__name__)
 
@@ -21,6 +21,7 @@ def run(dry_run):
     """
     Run via shell command line
     """
+    log_config.setup_logging()
 
     APP_KEY = os.getenv("DROPBOX_APP_KEY", None)
     APP_SECRET = os.getenv("DROPBOX_APP_SECRET", None)
