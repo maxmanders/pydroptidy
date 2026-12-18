@@ -6,6 +6,7 @@ readme = "README.md"
 authors = [{ name = "Max Manders", email = "max@maxmanders.co.uk" }]
 requires-python = ">=3.15"
 dependencies = [
+    "boto3>=1.45.3",
     "click",
     "dropbox",
 ]
