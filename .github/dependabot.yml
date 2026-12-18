@@ -1,0 +1,30 @@
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  # Updates uv.lock, including indirect dependencies. pyproject.toml only sets
+  # lower bounds, so updates never need it changed and its bounds stay as they
+  # are. Dependabot resolves from PyPI, which just check-lock enforces in CI.
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+    allow:
+      - dependency-type: all
+    versioning-strategy: lockfile-only
+    groups:
+      python:
+        patterns:
+          - "*"
