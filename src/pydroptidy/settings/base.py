@@ -6,6 +6,8 @@ LOG_LEVEL_VENDOR = {"propagate": True, "level": "INFO"}
 
 LOGGING = {
     "version": 1,
+    # Logging is set up after the pydroptidy modules have created their loggers, so keep them enabled
+    "disable_existing_loggers": False,
     "formatters": {
         "simple": {
             "format": "[%(asctime)s.%(msecs)03d] [%(levelname)s] %(module)s: %(message)s",

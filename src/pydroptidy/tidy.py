@@ -1,11 +1,28 @@
 import logging
 import re
+from datetime import datetime
 
 import dropbox
 
 from pydroptidy import settings
 
 LOG = logging.getLogger(__name__)
+
+# Camera Uploads names files after when they were taken, e.g. "2024-05-17 10.32.01.jpg"
+DATE_PATTERN = re.compile(r"(?<!\d)(\d{4}-\d{2}-\d{2})(?!\d)")
+
+
+def target_folder(name):
+    """
+    Return the YYYY-MM folder for the first real date in a file name, or None if it doesn't have one
+    """
+    for match in DATE_PATTERN.finditer(name):
+        try:
+            datetime.strptime(match[1], "%Y-%m-%d")
+        except ValueError:
+            continue
+        return match[1][:7]
+    return None
 
 
 def tidy(dropbox_client, list_folder_result, dry_run):
@@ -34,15 +51,13 @@ def process(dropbox_client, list_folder_result, dry_run):
             LOG.info(f"Skipping folder '{entry.path_display}'")
             continue
 
-        folder_matches = re.search(r"([0-9]{4}\-[0-9]{2})", entry.path_display)
+        folder = target_folder(entry.name)
 
-        if folder_matches is None:
+        if folder is None:
             LOG.info(f"Cannot extract target folder name from '{entry.path_display}'")
             continue
 
-        folder = folder_matches[0]
-        new_folder = f"{settings.UPLOADS_FOLDER}/{folder}"
-        new_path = "{}/{}".format(new_folder, entry.path_display.split("/")[-1:][0])
+        new_path = f"{settings.UPLOADS_FOLDER}/{folder}/{entry.name}"
 
         LOG.info(f"Moving '{entry.path_display}' to '{new_path}'")
 

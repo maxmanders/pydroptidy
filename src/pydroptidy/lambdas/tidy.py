@@ -5,7 +5,7 @@ import os
 import boto3
 import dropbox
 
-from pydroptidy import settings, tidy
+from pydroptidy import log_config, settings, tidy
 
 LOG = logging.getLogger(__name__)
 
@@ -23,6 +23,7 @@ def get_dropbox_credentials():
 
 
 def lambda_handler(event, context):
+    log_config.setup_logging()
     credentials = get_dropbox_credentials()
 
     DRY_RUN = os.getenv("DRY_RUN", "False").lower() in ("true", "1", "t")
