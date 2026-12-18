@@ -123,3 +123,6 @@ dmypy.json
 .pyre/
 node_modules
 _build
+
+# mise: local-only settings, e.g. pinning the package index for this repo
+mise.local.toml

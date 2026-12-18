@@ -53,7 +53,18 @@ unittest: build-dirs
     uv run pytest {{ src_path }} --cov
     uv run coverage html
 
-test: unittest lint
+# Fail if uv.lock uses a package index other than PyPI. Prints line numbers rather
+# than URLs, so a private registry's hostname doesn't end up in public CI logs.
+check-lock:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    bad=$(grep -noE 'https?://[^/"]+' uv.lock | grep -vE ':https://(pypi\.org|files\.pythonhosted\.org)$' | cut -d: -f1 | paste -sd, - || true)
+    if [ -n "$bad" ]; then
+        echo "uv.lock uses a package index other than PyPI on lines $bad; relock with: just lock" >&2
+        exit 1
+    fi
+
+test: check-lock unittest lint
 
 build:
     rm -rf {{ lambda_package_path }} {{ lambda_artifact_zip }}

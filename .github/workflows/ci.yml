@@ -18,5 +18,6 @@ jobs:
 
       - uses: extractions/setup-just@v4
 
-      - name: Test and lint
+      # Includes just check-lock: uv.lock must only use PyPI
+      - name: Check lockfile, test and lint
         run: just test
