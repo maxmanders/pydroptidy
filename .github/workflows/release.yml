@@ -1,0 +1,108 @@
+name: Release
+
+# Publishing a vX.Y.Z GitHub release builds that version, uploads it to
+# s3://maxmanders-lambda-artifacts/pydroptidy/X.Y.Z/pydroptidy.zip and
+# commits the version bump to the default branch. Deploying it is a separate
+# change to the pydroptidy version in tf.maxmanders.co.uk.
+
+on:
+  release:
+    types: [published]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  AWS_ACCOUNT_ID: "226304030120"
+  AWS_REGION: eu-west-1
+  ARTIFACT_BUCKET: maxmanders-lambda-artifacts
+  TAG: ${{ github.event.release.tag_name }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Check the tag is a vX.Y.Z version
+        id: version
+        run: |
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Release tag '$TAG' must be a SemVer version like v1.2.3"
+            exit 1
+          fi
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - uses: extractions/setup-just@v4
+
+      - name: Set version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: uv version "$VERSION"
+
+      - name: Test and lint
+        run: just test
+
+      - name: Build Lambda package
+        run: just build
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/github-actions-pydroptidy
+          aws-region: ${{ env.AWS_REGION }}
+
+      # If-None-Match: the bucket refuses to overwrite a version that's
+      # already been released
+      - name: Upload to S3
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          aws s3api put-object \
+            --bucket "$ARTIFACT_BUCKET" \
+            --key "pydroptidy/$VERSION/pydroptidy.zip" \
+            --body _build/lambda/pydroptidy.zip \
+            --checksum-algorithm SHA256 \
+            --if-none-match '*' \
+            --output text --query ETag
+
+      - name: Attach to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" _build/lambda/pydroptidy.zip --repo "$GITHUB_REPOSITORY"
+
+  bump-version:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Commit version bump
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          uv version "$VERSION" --no-sync
+          if git diff --quiet; then
+            echo "Already at $VERSION"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Bump version to $VERSION"
+          git push

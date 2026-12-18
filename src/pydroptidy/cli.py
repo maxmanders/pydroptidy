@@ -35,4 +35,6 @@ def run(dry_run):
     )
     dropbox_client.users_get_current_account()
     list_folder_result = dropbox_client.files_list_folder(path=settings.UPLOADS_FOLDER)
-    tidy.tidy(dropbox_client, list_folder_result, dry_run)
+    failures = tidy.tidy(dropbox_client, list_folder_result, dry_run)
+    if failures:
+        sys.exit(f"Unable to move {failures} file(s), see the warnings above")
