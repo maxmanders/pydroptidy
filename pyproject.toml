@@ -1,6 +1,6 @@
 [project]
 name = "pydroptidy"
-version = "0.0.1"
+version = "0.1.0"
 description = "Tidy a Dropbox Camera Uploads folder"
 readme = "README.md"
 authors = [{ name = "Max Manders", email = "max@maxmanders.co.uk" }]
