@@ -75,3 +75,11 @@ def test_dry_run_from_environment(monkeypatch, secret_env, secretsmanager, dropb
     tidy_lambda.lambda_handler({}, None)
 
     assert run_tidy.call_args.args[2] is expected
+
+
+def test_sets_up_logging(mocker, secret_env, secretsmanager, dropbox_client, run_tidy):
+    setup_logging = mocker.patch.object(tidy_lambda.log_config, "setup_logging")
+
+    tidy_lambda.lambda_handler({}, None)
+
+    setup_logging.assert_called_once_with()

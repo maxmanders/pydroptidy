@@ -54,3 +54,11 @@ def test_exits_when_moves_fail(dropbox_env, dropbox_client, run_tidy):
 
     assert result.exit_code == 1
     assert "Unable to move 2 file(s)" in result.output
+
+
+def test_sets_up_logging(mocker, dropbox_env, dropbox_client, run_tidy):
+    setup_logging = mocker.patch.object(cli.log_config, "setup_logging")
+
+    CliRunner().invoke(cli.run, [])
+
+    setup_logging.assert_called_once_with()
